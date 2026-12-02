@@ -1,3 +1,4 @@
+
 // Variables used by Scriptable.
 // These must be at the top of the file. Don't edit.
 // icon-color: deep-blue; icon-glyph: bolt;
@@ -43,16 +44,22 @@ const LIVE_URL = settings.channel
   ? "https://t.me/s/" + settings.channel
   : null;
 
+// Status colors stay semantic: green = power on, red = power off.
+// The timeline uses blue for ON intervals in both status rows.
 const COLORS = {
   on: "#30d158",
   off: "#ff453a",
   maybe: "#ff9f0a",
   technical: "#ff9f0a",
-  unknown: "#515158"
+  unknown: "#596477"
 };
 
-const BAR_OFF = "#85858b";
-const BAR_EMPTY = "#333338";
+const BAR_ON = "#4BA8F5";
+const BAR_OFF = "#626A78";
+const BAR_EMPTY = "#29313C";
+const AXIS_LINE = "#8793A1";
+const AXIS_TICK = "#B7C0CC";
+const AXIS_LABEL = "#C8D0DB";
 
 const now = new Date();
 const kyiv = getKyivTime(now);
@@ -118,92 +125,125 @@ const liveState = isFresh ? latest.status : "unknown";
 // ---------- Widget setup ----------
 
 const widget = new ListWidget();
-widget.backgroundColor = new Color("#1c1c1e");
 
-// Zero padding keeps the bottom banner edge-to-edge.
+// The gradient fills the whole card: bright at the top, dark at the bottom.
+// It follows SvitloBot's actual status (off / on / technical / unknown).
+widget.backgroundGradient = statusBackground(liveState);
 widget.setPadding(0, 0, 0, 0);
 
-// Open the outage schedule when the widget is tapped.
+// Same tap destination as in the original widget.
 if (settings.valid) {
   widget.url = settings.link ||
     "https://bezsvitla.com.ua/kyiv/cherha-" + QUEUE.replace(".", "-");
 }
 
+const HEADLINES = {
+  on: "СВІТЛО Є",
+  off: "СВІТЛА НЕМАЄ",
+  technical: "ТЕХПЕРЕРВА"
+};
+
+const headline = !settings.valid
+  ? "НАЛАШТУЙ ВІДЖЕТ"
+  : (LIVE_URL && HEADLINES[liveState]) || "СТАН НЕВІДОМИЙ";
+
 // ---------- Main content ----------
 
 const content = widget.addStack();
 content.layoutVertically();
-content.setPadding(8, IS_SMALL ? 10 : 12, 0, IS_SMALL ? 10 : 12);
+content.setPadding(
+  IS_SMALL ? 8 : 9,
+  IS_SMALL ? 10 : 12,
+  0,
+  IS_SMALL ? 10 : 12
+);
+
+// ---------- Top headline: centered text, bolt in the left corner ----------
+
+const titleRow = content.addStack();
+titleRow.layoutHorizontally();
+titleRow.centerAlignContent();
+titleRow.spacing = 0;
+
+// Matching invisible space on the right keeps the headline exactly centered.
+const boltWidth = IS_SMALL ? 14 : 20;
+const boltHeight = IS_SMALL ? 17 : 24;
+const lightning = titleRow.addImage(drawLightning(liveState));
+lightning.imageSize = new Size(boltWidth, boltHeight);
+
+titleRow.addSpacer();
+
+const titleText = addLabel(
+  titleRow,
+  headline,
+  Font.boldSystemFont(IS_SMALL ? 17 : 30),
+  "#FFFFFF"
+);
+titleText.centerAlignText();
+titleText.lineLimit = 1;
+titleText.minimumScaleFactor = 0.60;
+
+titleRow.addSpacer();
+const balance = titleRow.addStack();
+balance.size = new Size(boltWidth, boltHeight);
+
+// Keep all free vertical space ABOVE the two timelines.
+// A lower, more compact axis and footer leave visible room for this spacer
+// on real Medium and Small widgets, instead of letting content overflow.
+widget.addSpacer();
+
+const scales = widget.addStack();
+scales.layoutVertically();
+scales.setPadding(0, IS_SMALL ? 10 : 12, 1, IS_SMALL ? 10 : 12);
 
 if (!settings.valid) {
 
-  // ---------- Setup instructions ----------
+  // ---------- Initial setup ----------
 
-  const title = addLabel(content, "⚡ Налаштуй віджет",
-    Font.boldSystemFont(IS_SMALL ? 12 : 15), "#ffffff");
-  title.lineLimit = 1;
-
-  content.addSpacer(5);
-
-  const hint = addLabel(content,
-    "Затисни віджет → Змінити віджет → Parameter",
-    Font.systemFont(IS_SMALL ? 8 : 9), "#b3b3b8");
+  const hint = addLabel(
+    scales,
+    "Затисни віджет → Редагувати віджет → Parameter",
+    Font.systemFont(IS_SMALL ? 9 : 11),
+    "#CED4DE"
+  );
   hint.lineLimit = IS_SMALL ? 3 : 2;
 
-  content.addSpacer(4);
+  scales.addSpacer(5);
 
-  const reason = addLabel(content, settings.error,
-    Font.systemFont(IS_SMALL ? 8 : 9), "#ff9f0a");
+  const reason = addLabel(scales, settings.error,
+    Font.systemFont(IS_SMALL ? 9 : 10), "#FFD38E");
   reason.lineLimit = 2;
 
-  content.addSpacer(3);
-
-  addLabel(content, "черга|канал|адреса",
-    Font.systemFont(IS_SMALL ? 8 : 9), "#8e8e93");
+  scales.addSpacer(4);
+  addLabel(scales, "черга|канал|адреса",
+    Font.systemFont(IS_SMALL ? 8 : 10), "#AAB4C2");
 
 } else {
 
-  // ---------- Header ----------
+  // ---------- Scheduled status + blue / gray timeline ----------
 
-  const header = content.addStack();
-  header.layoutHorizontally();
-  header.centerAlignContent();
-  header.spacing = 4;
-
-  const homeText = addLabel(header, "⚡ " + HOME,
-    Font.boldSystemFont(IS_SMALL ? 16 : 19), "#ffffff");
-  homeText.lineLimit = 1;
-  homeText.minimumScaleFactor = 0.65;
-
-  header.addSpacer();
-
-  const queueText = addLabel(header, "Черга " + QUEUE,
-    Font.systemFont(IS_SMALL ? 8 : 9), "#b0b0b5");
-  queueText.lineLimit = 1;
-
-  content.addSpacer(IS_SMALL ? 2 : 3);
-
-  // ---------- Planned status ----------
-
-  addStatusRow(content,
+  addStatusRow(scales,
     "ЗА ГРАФІКОМ: " + planStatusText(planState),
     planState, STATUS_FONT, DOT_SIZE);
 
-  content.addSpacer(IS_SMALL ? 1 : 2);
+  scales.addSpacer(IS_SMALL ? 1 : 2);
 
   const chartWidth = IS_SMALL ? 128 : 300;
-
-  const planChart = drawStrip(plan ? plan.intervals : null,
-    kyiv.minutes, chartWidth, IS_SMALL, !LIVE_URL);
-  addChartImage(content, planChart, chartWidth);
+  const planChart = drawStrip(
+    plan ? plan.intervals : null,
+    kyiv.minutes,
+    chartWidth,
+    IS_SMALL,
+    !LIVE_URL
+  );
+  addChartImage(scales, planChart, chartWidth);
 
   if (LIVE_URL) {
+    scales.addSpacer(IS_SMALL ? 2 : 2);
 
-    content.addSpacer(IS_SMALL ? 1 : 3);
+    // ---------- Actual status from SvitloBot ----------
 
-    // ---------- Actual status ----------
-
-    const actualRow = content.addStack();
+    const actualRow = scales.addStack();
     actualRow.layoutHorizontally();
     actualRow.centerAlignContent();
     actualRow.spacing = IS_SMALL ? 3 : 4;
@@ -212,11 +252,9 @@ if (!settings.valid) {
 
     const stateText = addLabel(actualRow,
       "ФАКТИЧНО: " + actualStatusText(liveState),
-      Font.mediumSystemFont(STATUS_FONT), "#e5e5ea");
+      Font.mediumSystemFont(STATUS_FONT), "#edf4fd");
     stateText.lineLimit = 1;
-    stateText.minimumScaleFactor = IS_SMALL ? 0.63 : 0.72;
-
-    // ---------- Latest event ----------
+    stateText.minimumScaleFactor = IS_SMALL ? 0.63 : 1;
 
     const eventText = latest
       ? "(Остання подія: " +
@@ -225,65 +263,73 @@ if (!settings.valid) {
       : "(Подій немає)";
 
     if (!IS_SMALL) {
-      // Medium: show the event on the same line.
+      // Medium: last event on the same line, like in the reference.
       const event = addLabel(actualRow, eventText,
-        Font.systemFont(12), "#b3b3b8");
+        Font.systemFont(12), "#b5c4d9");
       event.lineLimit = 1;
       event.minimumScaleFactor = 0.6;
     } else {
-      // Small: show the event on a separate line.
-      const smallEvent = addLabel(content, eventText,
-        Font.systemFont(12), "#b3b3b8");
-      smallEvent.lineLimit = 1;
-      smallEvent.minimumScaleFactor = 0.73;
+      // Small: separate line avoids hiding the actual state label.
+      const event = addLabel(scales, eventText,
+        Font.systemFont(12), "#b5c4d9");
+      event.lineLimit = 1;
+      event.minimumScaleFactor = 0.73;
     }
 
-    content.addSpacer(IS_SMALL ? 1 : 2);
+    scales.addSpacer(IS_SMALL ? 1 : 2);
 
-    // ---------- Actual timeline ----------
-
-    const actualChart = drawStrip(actual ? actual.intervals : null,
-      kyiv.minutes, chartWidth, IS_SMALL, true);
-    addChartImage(content, actualChart, chartWidth);
+    const actualChart = drawStrip(
+      actual ? actual.intervals : null,
+      kyiv.minutes,
+      chartWidth,
+      IS_SMALL,
+      true
+    );
+    addChartImage(scales, actualChart, chartWidth);
 
   } else {
-
-    content.addSpacer(3);
-
-    addLabel(content, "Фактичний стан не налаштовано",
-      Font.systemFont(IS_SMALL ? 8 : 9), "#8e8e93");
+    scales.addSpacer(4);
+    addLabel(scales, "Фактичний стан не налаштовано",
+      Font.systemFont(IS_SMALL ? 8 : 10), "#BBC2CC");
   }
 }
 
-// ---------- Bottom status banner ----------
+// ---------- Footer: address left / queue right, no vertical divider ----------
 
-// Fixed height, edge-to-edge, anchored to the bottom.
-widget.addSpacer();
+// Timelines are already anchored by the flexible spacer above them.
+// Keep a thin separator between the axis and the address/queue metadata.
+const bottomDivider = widget.addStack();
+bottomDivider.size = new Size(0, 1);
+bottomDivider.backgroundColor = new Color("#A4ADBC", 0.20);
 
 const footer = widget.addStack();
 footer.layoutHorizontally();
 footer.centerAlignContent();
-footer.size = new Size(0, 30);
-footer.backgroundColor = new Color(colorFor(liveState));
-footer.setPadding(0, 0, 0, 0);
-footer.addSpacer();
+footer.size = new Size(0, IS_SMALL ? 20 : 22);
 
-const FOOTER_TEXT = {
-  on: "СВІТЛО Є",
-  off: "СВІТЛА НЕМАЄ",
-  technical: "ТЕХПЕРЕРВА"
-};
+// Symmetrical side padding protects both labels from the widget's rounded edge.
+const footerInset = IS_SMALL ? 12 : 16;
+footer.setPadding(0, footerInset, 0, footerInset);
 
-const footerLabel = !settings.valid
-  ? "НАЛАШТУЙ ВІДЖЕТ"
-  : (LIVE_URL && FOOTER_TEXT[liveState]) || "СТАН НЕВІДОМИЙ";
+if (settings.valid) {
+  // Address on the left, queue on the right; both keep equal edge insets.
+  const address = addLabel(footer, HOME,
+    Font.systemFont(IS_SMALL ? 8 : 10), "#C3CAD4");
+  address.lineLimit = 1;
+  address.minimumScaleFactor = 0.55;
 
-const footerText = addLabel(footer, footerLabel,
-  Font.boldSystemFont(IS_SMALL ? 12 : 14), "#ffffff");
-footerText.centerAlignText();
-footerText.lineLimit = 1;
+  footer.addSpacer();
 
-footer.addSpacer();
+  const queueLabel = addLabel(footer, "Черга " + QUEUE,
+    Font.systemFont(IS_SMALL ? 8 : 10), "#D6DAE2");
+  queueLabel.lineLimit = 1;
+} else {
+  addLabel(footer, "Kyiv Power Widget",
+    Font.systemFont(IS_SMALL ? 8 : 10), "#C3CAD4");
+}
+
+// Subtle lower inset: address and queue sit lower without touching the edge.
+widget.addSpacer(IS_SMALL ? 4 : 5);
 
 // ---------- Automatic refresh ----------
 
@@ -320,10 +366,9 @@ function addStatusRow(target, text, state, fontSize, dotSize) {
   addDot(row, state, dotSize);
 
   const label = addLabel(row, text,
-    Font.mediumSystemFont(fontSize), "#e5e5ea");
+    Font.mediumSystemFont(fontSize), "#edf4fd");
   label.lineLimit = 1;
-  label.minimumScaleFactor = 0.75;
-
+  label.minimumScaleFactor = IS_SMALL ? 0.75 : 1;
   return row;
 }
 
@@ -361,6 +406,75 @@ function addLabel(target, value, font, color) {
 
 function colorFor(status) {
   return COLORS[status] || COLORS.unknown;
+}
+
+// Top-to-bottom gradient: red/green at the top, black at the bottom.
+// Five color stops create a smooth fade with no solid separator.
+function statusBackground(status) {
+  const palettes = {
+    off: ["#DE293A", "#842434", "#30212B", "#161B23", "#111820"],
+    on: ["#239E56", "#206B47", "#263B33", "#181E23", "#111820"],
+    technical: ["#D6902B", "#815529", "#322C27", "#191D22", "#111820"],
+    unknown: ["#53647A", "#364352", "#222C38", "#171D25", "#111820"]
+  };
+
+  const gradient = new LinearGradient();
+  gradient.colors = (palettes[status] || palettes.unknown)
+    .map(hex => new Color(hex));
+  gradient.locations = [0, 0.16, 0.37, 0.66, 1];
+  gradient.startPoint = new Point(0, 0);
+  gradient.endPoint = new Point(0, 1);
+  return gradient;
+}
+
+// Draw a clean, monochrome bolt without emoji coloring.
+// Power on: yellow with a gentle glowing halo.
+// Power off: pale gray, as if the lightning has gone out.
+function drawLightning(status) {
+  const canvas = new DrawContext();
+  canvas.size = new Size(32, 36);
+  canvas.opaque = false;
+  canvas.respectScreenScale = true;
+
+  if (status === "on") {
+    const halo = [
+      { pad: 0, alpha: 0.045 },
+      { pad: 3, alpha: 0.075 },
+      { pad: 6, alpha: 0.11 },
+      { pad: 9, alpha: 0.13 }
+    ];
+
+    for (const ring of halo) {
+      canvas.setFillColor(new Color("#FFD73A", ring.alpha));
+      canvas.fillEllipse(new Rect(
+        ring.pad, 2 + ring.pad,
+        32 - 2 * ring.pad, 32 - 2 * ring.pad
+      ));
+    }
+  }
+
+  const bolt = new Path();
+  bolt.move(new Point(18, 1));
+  bolt.addLine(new Point(7, 19));
+  bolt.addLine(new Point(15, 19));
+  bolt.addLine(new Point(12, 35));
+  bolt.addLine(new Point(26, 14));
+  bolt.addLine(new Point(18, 14));
+  bolt.addLine(new Point(22, 1));
+  bolt.closeSubpath();
+
+  canvas.addPath(bolt);
+
+  const boltColor =
+    status === "on" ? "#FFDE38" :
+    status === "off" ? "#C2C8D2" :
+    status === "technical" ? "#D8C38A" :
+    "#D3D8E0";
+
+  canvas.setFillColor(new Color(boltColor));
+  canvas.fillPath();
+
+  return canvas.getImage();
 }
 
 // ---------- Parameter settings ----------
@@ -781,8 +895,8 @@ function formatDate(date, withYear) {
 
 // ---------- Timeline rendering ----------
 
-// Green: power on.
-// Gray: power off.
+// Blue: power on.
+// Slate gray: power off.
 // Orange: possible outage.
 // Dark gray: unknown state.
 // White vertical line: current time.
@@ -791,15 +905,15 @@ function drawStrip(intervals, minute, width, small, showAxis) {
   const c = new DrawContext();
 
   const barHeight = small ? 10 : 12;
-  const barY = small ? 1 : 2;
-  const axisY = small ? 14 : 17;
+  const barY = 1;
+  const axisY = small ? 12 : 14;
 
   const scale = Device.screenScale();
   const snap = value => Math.round(value * scale) / scale;
 
   c.size = new Size(
     width,
-    showAxis ? (small ? 29 : 34) : (small ? 13 : 16)
+    showAxis ? (small ? 27 : 29) : (small ? 12 : 14)
   );
   c.opaque = false;
   c.respectScreenScale = true;
@@ -816,7 +930,7 @@ function drawStrip(intervals, minute, width, small, showAxis) {
       if (part.end <= part.start) continue;
 
       const color =
-        part.status === "on" ? COLORS.on :
+        part.status === "on" ? BAR_ON :
         part.status === "off" ? BAR_OFF :
         part.status === "maybe" ? COLORS.maybe :
         null;
@@ -829,16 +943,25 @@ function drawStrip(intervals, minute, width, small, showAxis) {
 
       c.setFillColor(new Color(color));
       c.fillRect(new Rect(x0, barY, x1 - x0, barHeight));
+
+      // Subtle highlight on the blue intervals.
+      if (part.status === "on") {
+        c.setFillColor(new Color("#d5ecff", 0.19));
+        c.fillRect(new Rect(x0, barY, x1 - x0, 1));
+      }
     }
   }
 
   // ---------- Current time marker ----------
 
-  // Sticks out by barY above and below the bar.
   if (Number.isInteger(minute) && minute >= 0 && minute < 1440) {
     const marker = Math.max(0,
       Math.min(width - 2, minute / 1440 * width - 1));
 
+    // Soft blue halo around the white time marker.
+    c.setFillColor(new Color("#44c9ff", 0.32));
+    c.fillRect(new Rect(Math.max(0, marker - 2), 0, 6,
+      barY * 2 + barHeight));
     c.setFillColor(Color.white());
     c.fillRect(new Rect(marker, 0, 2, barY * 2 + barHeight));
   }
@@ -846,7 +969,7 @@ function drawStrip(intervals, minute, width, small, showAxis) {
   // ---------- Time axis ----------
 
   if (showAxis) {
-    c.setFillColor(new Color("#515158"));
+    c.setFillColor(new Color(AXIS_LINE));
     c.fillRect(new Rect(0, axisY, width, 1));
 
     const labelWidth = 16;
@@ -856,14 +979,14 @@ function drawStrip(intervals, minute, width, small, showAxis) {
       const x = Math.min(width - 1, Math.round(hour / 24 * width));
       const major = hour % (small ? 12 : 4) === 0;
 
-      c.setFillColor(new Color(major ? "#a1a1a6" : "#68686e"));
+      c.setFillColor(new Color(major ? AXIS_TICK : AXIS_LINE));
       c.fillRect(new Rect(x, axisY, 1, major ? 5 : 3));
     }
 
     // ---------- Time labels ----------
 
     c.setFont(Font.systemFont(small ? 7 : 8));
-    c.setTextColor(new Color("#b3b3b8"));
+    c.setTextColor(new Color(AXIS_LABEL));
 
     const hours = small ? [0, 12, 24] : [0, 4, 8, 12, 16, 20, 24];
 
@@ -878,14 +1001,13 @@ function drawStrip(intervals, minute, width, small, showAxis) {
         hour === 24 ? width - labelWidth - edgeInset :
         x - labelWidth / 2;
 
-      // Align the glyphs, not only their rectangles.
       if (hour === 0) c.setTextAlignedLeft();
       else if (hour === 24) c.setTextAlignedRight();
       else c.setTextAlignedCenter();
 
       c.drawTextInRect(
         String(hour).padStart(2, "0"),
-        new Rect(labelX, axisY + (small ? 5 : 6), labelWidth, small ? 9 : 10)
+        new Rect(labelX, axisY + 5, labelWidth, 9)
       );
     }
 
