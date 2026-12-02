@@ -77,7 +77,7 @@
 
 Закрийте налаштування й натисніть **Готово** на головному екрані. Віджет завантажить дані для вибраної черги та доступні повідомлення Telegram.
 
-<img src="assets/step-7-finished.jpg" alt="Готовий Kyiv Power Widget" width="250">
+<img src="assets/step-7-finished.png" alt="Готовий Kyiv Power Widget" width="250">
 
 **Готово!**
 
