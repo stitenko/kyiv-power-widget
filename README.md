@@ -4,6 +4,8 @@
 
 <img src="assets/main-widget.jpg" alt="Kyiv Power Widget на головному екрані iPhone" width="600">
 
+<img src="assets/main-widget-on.jpg" alt="Kyiv Power Widget на головному екрані iPhone" width="600">
+
 ## Що показує віджет
 
 - **ЗА ГРАФІКОМ** — заплановані відключення для вибраної черги.
